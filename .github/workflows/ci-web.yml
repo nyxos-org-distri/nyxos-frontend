@@ -1,57 +1,24 @@
-name: CI/CD - Web Frontend (React + ECR)
+name: CI - Frontend Nx Monorepo (Build & Quality Check)
 
 on:
   pull_request:
     branches: [ qa, main ]
-    paths:
-      - 'web/**'
-      - '.github/workflows/ci-web.yml'
   push:
     branches: [ qa, main ]
-    paths:
-      - 'web/**'
-      - '.github/workflows/ci-web.yml'
   workflow_dispatch:
 
 jobs:
-  build-and-push:
-    name: Build React App & Push Immutable Image to ECR
+  nx-build-and-test:
+    name: Build & Typecheck Web App via Nx
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout nyxos-frontend
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js 20
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: '20.18.1'
-
-      - name: Install & Build Web App (TypeScript + Vite)
-        working-directory: web
+      - name: Install Nx & Web dependencies
         run: |
           npm install --no-audit --no-fund
-          npm run build
-
-      - name: Configure AWS Credentials
-        if: github.event_name != 'pull_request'
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
-          aws-region: us-east-1
-
-      - name: Login to Amazon ECR
-        if: github.event_name != 'pull_request'
-        id: login-ecr
-        uses: aws-actions/amazon-ecr-login@v2
-
-      - name: Build & Push Immutable Image to Amazon ECR
-        if: github.event_name != 'pull_request'
-        env:
-          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
-          IMAGE_TAG: ${{ github.sha }}
-        run: |
-          docker build -t "${ECR_REGISTRY}/nyxos/web-frontend:${IMAGE_TAG}" ./web
-          docker push "${ECR_REGISTRY}/nyxos/web-frontend:${IMAGE_TAG}"
-          echo "Published immutable image: ${ECR_REGISTRY}/nyxos/web-frontend:${IMAGE_TAG}"
+          npm --prefix web install --no-audit --no-fund
+      - name: Build Web Frontend via Nx
+        run: npx nx run web:build
