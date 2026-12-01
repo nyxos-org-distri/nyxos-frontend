@@ -1,0 +1,12 @@
+{
+  "name": "nyxos-frontend-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "nx": "nx",
+    "build": "nx run web:build"
+  },
+  "devDependencies": {
+    "nx": "20.3.2"
+  }
+}
