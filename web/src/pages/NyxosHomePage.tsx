@@ -1,0 +1,183 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Alert, DashboardLayout, FooterBar, Navbar, type BadgeTone } from '@nyxos/ui';
+import { getRuntimeConfig } from '../core/config/runtimeConfig';
+import { tokenStorage } from '../core/storage/tokenStorage';
+import { authGateway } from '../features/auth/authApi';
+import { AuthPanel } from '../features/auth/AuthPanel';
+import type { AuthMode, UserProfile } from '../features/auth/types';
+import { CatalogPanel } from '../features/ticketing/CatalogPanel';
+import { LatestTicketBanner } from '../features/ticketing/LatestTicketBanner';
+import { MyTicketsPanel } from '../features/ticketing/MyTicketsPanel';
+import { ticketingGateway } from '../features/ticketing/ticketingApi';
+import type { TicketItem, TicketType } from '../features/ticketing/types';
+
+const DEFAULT_EVENT_SLUG = 'nyxos-opening-night';
+
+const FOOTER_CHIPS = [
+  'Amazon API Gateway HTTPS',
+  'EKS 1.31 + Amazon ECR',
+  'Active Directory LDAPS + RS256',
+  'CQRS: RDS PostgreSQL + DynamoDB',
+  'Apache Kafka -> n8n',
+];
+
+export function NyxosHomePage() {
+  const { env } = getRuntimeConfig();
+  const envTone: BadgeTone = env === 'PROD' ? 'env-prod' : env === 'QA' ? 'env-qa' : 'env-local';
+
+  const [token, setToken] = useState<string>(() => tokenStorage.getToken());
+  const [user, setUser] = useState<UserProfile | null>(null);
+  const [ticketTypes, setTicketTypes] = useState<TicketType[]>([]);
+  const [myTickets, setMyTickets] = useState<TicketItem[]>([]);
+  const [lastIssuedQr, setLastIssuedQr] = useState<TicketItem | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  const loadCatalog = useCallback(async () => {
+    try {
+      const list = await ticketingGateway.listTicketTypes(DEFAULT_EVENT_SLUG);
+      setTicketTypes(list);
+    } catch (e) {
+      setNotice({ type: 'err', text: `Could not load catalog: ${(e as Error).message}` });
+    }
+  }, []);
+
+  const loadProfileAndTickets = useCallback(async () => {
+    if (!token) return;
+    try {
+      const [me, tickets] = await Promise.all([
+        authGateway.getCurrentUser(),
+        ticketingGateway.listMyTickets(),
+      ]);
+      setUser(me);
+      setMyTickets(tickets);
+    } catch {
+      tokenStorage.clear();
+      setToken('');
+      setUser(null);
+      setMyTickets([]);
+    }
+  }, [token]);
+
+  useEffect(() => {
+    void loadCatalog();
+  }, [loadCatalog]);
+
+  useEffect(() => {
+    if (token) {
+      void loadProfileAndTickets();
+    } else {
+      setUser(null);
+      setMyTickets([]);
+    }
+  }, [token, loadProfileAndTickets]);
+
+  async function handleAuth(mode: AuthMode, email: string, password: string, displayName: string) {
+    setBusy(true);
+    setNotice(null);
+    try {
+      if (mode === 'register') {
+        await authGateway.register({ email, displayName, password });
+        setNotice({
+          type: 'ok',
+          text: 'Account created in Active Directory + RDS (Kafka welcome event sent to n8n). Signing you in...',
+        });
+      }
+      const { accessToken } = await authGateway.login({ email, password });
+      tokenStorage.setToken(accessToken);
+      setToken(accessToken);
+      setNotice({ type: 'ok', text: `Authenticated against Active Directory (${env})` });
+    } catch (err) {
+      setNotice({ type: 'err', text: (err as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleBuyTicket(tt: TicketType) {
+    const id = tt.id || tt.ticketTypeId;
+    if (!id) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const order = await ticketingGateway.purchaseTicket(id, 1);
+      setLastIssuedQr(order.tickets?.[0] ?? null);
+      setNotice({
+        type: 'ok',
+        text: `Order ${order.orderId.slice(0, 8)} ISSUED! Stored in RDS, projected to DynamoDB, and sent to n8n via Kafka.`,
+      });
+      await Promise.all([loadCatalog(), loadProfileAndTickets()]);
+    } catch (err) {
+      setNotice({ type: 'err', text: (err as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleCancelTicket(ticketId: string) {
+    setBusy(true);
+    setNotice(null);
+    try {
+      await ticketingGateway.cancelTicket(ticketId);
+      setNotice({
+        type: 'ok',
+        text: `Ticket ${ticketId.slice(0, 8)} cancelled and updated in CQRS read model.`,
+      });
+      await Promise.all([loadCatalog(), loadProfileAndTickets()]);
+    } catch (err) {
+      setNotice({ type: 'err', text: (err as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function handleLogout() {
+    tokenStorage.clear();
+    setToken('');
+    setUser(null);
+    setLastIssuedQr(null);
+    setNotice(null);
+  }
+
+  return (
+    <DashboardLayout
+      header={
+        <Navbar
+          brandTitle="NyxOS"
+          envLabel={`${env} ENVIRONMENT`}
+          envTone={envTone}
+          originLabel={window.location.origin}
+          userEmail={user?.email}
+          onSignOut={handleLogout}
+        />
+      }
+      banner={notice ? <Alert type={notice.type} message={notice.text} /> : undefined}
+      footer={<FooterBar items={FOOTER_CHIPS} />}
+    >
+      {!token ? (
+        <div className="grid">
+          <AuthPanel busy={busy} onSubmit={handleAuth} />
+          <CatalogPanel ticketTypes={ticketTypes} canPurchase={false} busy={busy} />
+        </div>
+      ) : (
+        <>
+          {lastIssuedQr && <LatestTicketBanner ticket={lastIssuedQr} />}
+          <div className="grid">
+            <CatalogPanel
+              ticketTypes={ticketTypes}
+              canPurchase
+              busy={busy}
+              onBuy={handleBuyTicket}
+            />
+            <MyTicketsPanel
+              tickets={myTickets}
+              busy={busy}
+              onRefresh={loadProfileAndTickets}
+              onCancel={handleCancelTicket}
+            />
+          </div>
+        </>
+      )}
+    </DashboardLayout>
+  );
+}
