@@ -1,0 +1,37 @@
+name: CI - Frontend Nx Monorepo (Affected Unit Tests & Build)
+
+on:
+  pull_request:
+    branches: [ qa, main ]
+  push:
+    branches: [ qa ]
+  workflow_dispatch:
+
+jobs:
+  affected-test-and-build:
+    name: 1. Nx Affected Unit Tests & Production Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20.18.1'
+          cache: npm
+
+      - name: Install Monorepo Workspace Dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Run Affected Unit Tests & Build via Nx
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            BASE_REF="origin/${{ github.base_ref }}"
+          else
+            BASE_REF="HEAD~1"
+          fi
+          echo "Comparing changes against base: ${BASE_REF}"
+          npx nx show projects --affected --base="${BASE_REF}" --head=HEAD
+          npx nx affected --target=test --base="${BASE_REF}" --head=HEAD --output-style=stream
+          npx nx affected --target=build --base="${BASE_REF}" --head=HEAD --output-style=stream

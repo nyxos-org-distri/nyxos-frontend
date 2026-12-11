@@ -1,0 +1,104 @@
+name: CD - Frontend SemVer Release & S3 Artifacts
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "SemVer bump type for release"
+        type: choice
+        options:
+          - minor
+          - patch
+          - major
+        default: minor
+
+permissions:
+  contents: write
+
+jobs:
+  semver-release:
+    name: 1. Calculate SemVer & Create GitHub Release
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.semver.outputs.version }}
+      tag: ${{ steps.semver.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Compute next Semantic Version (SemVer)
+        id: semver
+        run: |
+          LAST_TAG=$(git tag --list 'v*.*.*' --sort=-v:refname | head -n 1 || true)
+          if [ -z "${LAST_TAG}" ]; then
+            NEXT_VER=$(cat VERSION | tr -d '[:space:]')
+          else
+            CLEAN="${LAST_TAG#v}"
+            IFS='.' read -r MAJOR MINOR PATCH <<< "${CLEAN}"
+            BUMP="${{ inputs.bump || 'minor' }}"
+            case "${BUMP}" in
+              major) MAJOR=$((MAJOR + 1)); MINOR=0; PATCH=0 ;;
+              patch) PATCH=$((PATCH + 1)) ;;
+              *)     MINOR=$((MINOR + 1)); PATCH=0 ;;
+            esac
+            NEXT_VER="${MAJOR}.${MINOR}.${PATCH}"
+          fi
+          TAG="v${NEXT_VER}"
+          echo "version=${NEXT_VER}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Create Git Tag and GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.semver.outputs.tag }}
+        run: |
+          if ! git rev-parse "${TAG}" >/dev/null 2>&1; then
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git tag -a "${TAG}" -m "Frontend Release ${TAG}"
+            git push origin "${TAG}"
+            gh release create "${TAG}" --title "NyxOS Frontend ${TAG}" --generate-notes
+          fi
+
+  publish-s3-artifacts:
+    name: 2. Build Web Bundle & Upload Versioned Artifact to S3
+    needs: [ semver-release ]
+    environment: production
+    if: vars.PROD_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20.18.1'
+          cache: npm
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: us-east-1
+
+      - name: Build and archive web artifact
+        env:
+          TAG: ${{ needs.semver-release.outputs.tag }}
+        run: |
+          npm install --no-audit --no-fund
+          npx nx run web:build
+          tar -czf "nyxos-web-${TAG}.tar.gz" -C web/dist .
+
+      - name: Upload versioned artifact to Amazon S3
+        env:
+          TAG: ${{ needs.semver-release.outputs.tag }}
+          ARTIFACTS_BUCKET: ${{ vars.ARTIFACTS_S3_BUCKET }}
+        run: |
+          if [ -z "${ARTIFACTS_BUCKET}" ]; then
+            echo "ERROR: Repository variable ARTIFACTS_S3_BUCKET is not set."
+            exit 1
+          fi
+          aws s3 cp "nyxos-web-${TAG}.tar.gz" "s3://${ARTIFACTS_BUCKET}/frontend/web/${TAG}/nyxos-web-${TAG}.tar.gz"

@@ -1,0 +1,20 @@
+{
+  "name": "nyxos-frontend-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "web",
+    "libs/*"
+  ],
+  "scripts": {
+    "nx": "nx",
+    "graph": "nx graph",
+    "build": "nx run-many --target=build --all",
+    "test": "nx run-many --target=test --all",
+    "build:affected": "nx affected --target=build --base=origin/qa --head=HEAD",
+    "test:affected": "nx affected --target=test --base=origin/qa --head=HEAD"
+  },
+  "devDependencies": {
+    "nx": "20.3.2"
+  }
+}
