@@ -1,13 +1,22 @@
 {
   "name": "web",
   "root": "web",
+  "sourceRoot": "web/src",
   "projectType": "application",
+  "implicitDependencies": ["ui"],
   "targets": {
     "build": {
       "executor": "nx:run-commands",
       "options": {
         "cwd": "web",
         "command": "npm run build"
+      }
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "options": {
+        "cwd": "web",
+        "command": "npm run test"
       }
     }
   }
