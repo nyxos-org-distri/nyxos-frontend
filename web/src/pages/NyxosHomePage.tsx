@@ -2,6 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, DashboardLayout, FooterBar, Navbar, type BadgeTone } from '@nyxos/ui';
 import { getRuntimeConfig } from '../core/config/runtimeConfig';
 import { tokenStorage } from '../core/storage/tokenStorage';
+import { accessControlGateway } from '../features/access-control/accessControlApi';
+import { DoorScannerPanel } from '../features/access-control/DoorScannerPanel';
+import type { ScanDecision } from '../features/access-control/types';
 import { authGateway } from '../features/auth/authApi';
 import { AuthPanel } from '../features/auth/AuthPanel';
 import type { AuthMode, UserProfile } from '../features/auth/types';
@@ -18,7 +21,7 @@ const FOOTER_CHIPS = [
   'EKS 1.31 + Amazon ECR',
   'Active Directory LDAPS + RS256',
   'CQRS: RDS PostgreSQL + DynamoDB',
-  'Apache Kafka -> n8n',
+  'Apache Kafka -> n8n + Access Control',
 ];
 
 export function NyxosHomePage() {
@@ -30,6 +33,7 @@ export function NyxosHomePage() {
   const [ticketTypes, setTicketTypes] = useState<TicketType[]>([]);
   const [myTickets, setMyTickets] = useState<TicketItem[]>([]);
   const [lastIssuedQr, setLastIssuedQr] = useState<TicketItem | null>(null);
+  const [lastScan, setLastScan] = useState<ScanDecision | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
@@ -102,6 +106,7 @@ export function NyxosHomePage() {
     try {
       const order = await ticketingGateway.purchaseTicket(id, 1);
       setLastIssuedQr(order.tickets?.[0] ?? null);
+      setLastScan(null);
       setNotice({
         type: 'ok',
         text: `Order ${order.orderId.slice(0, 8)} ISSUED! Stored in RDS, projected to DynamoDB, and sent to n8n via Kafka.`,
@@ -131,11 +136,24 @@ export function NyxosHomePage() {
     }
   }
 
+  async function handleDoorScan(ticketId: string, qrPayload: string, gateId: string) {
+    setBusy(true);
+    try {
+      const decision = await accessControlGateway.scanTicket({ ticketId, qrPayload, gateId });
+      setLastScan(decision);
+    } catch (err) {
+      setNotice({ type: 'err', text: `Door scan error: ${(err as Error).message}` });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function handleLogout() {
     tokenStorage.clear();
     setToken('');
     setUser(null);
     setLastIssuedQr(null);
+    setLastScan(null);
     setNotice(null);
   }
 
@@ -176,6 +194,13 @@ export function NyxosHomePage() {
               onCancel={handleCancelTicket}
             />
           </div>
+          <DoorScannerPanel
+            suggestedTicketId={lastIssuedQr?.ticketId || myTickets[0]?.ticketId}
+            suggestedQrPayload={lastIssuedQr?.qrPayload}
+            busy={busy}
+            lastDecision={lastScan}
+            onScan={handleDoorScan}
+          />
         </>
       )}
     </DashboardLayout>
