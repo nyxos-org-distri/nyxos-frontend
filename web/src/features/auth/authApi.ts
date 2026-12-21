@@ -1,10 +1,12 @@
 import { apiClient, type HttpClient } from '../../core/http/httpClient';
-import type { AuthResponse, LoginPayload, RegisterPayload, UserProfile } from './types';
+import type { AuthResponse, LoginPayload, NyxosRole, RegisterPayload, UserProfile } from './types';
 
 export interface AuthGateway {
   register(payload: RegisterPayload): Promise<void>;
   login(payload: LoginPayload): Promise<AuthResponse>;
   getCurrentUser(): Promise<UserProfile>;
+  listUsers(): Promise<UserProfile[]>;
+  updateUserRoles(userId: string, roles: NyxosRole[]): Promise<UserProfile>;
 }
 
 export class HttpAuthGateway implements AuthGateway {
@@ -26,6 +28,17 @@ export class HttpAuthGateway implements AuthGateway {
 
   getCurrentUser(): Promise<UserProfile> {
     return this.client.request<UserProfile>('/api/v1/users/me');
+  }
+
+  listUsers(): Promise<UserProfile[]> {
+    return this.client.request<UserProfile[]>('/api/v1/users');
+  }
+
+  updateUserRoles(userId: string, roles: NyxosRole[]): Promise<UserProfile> {
+    return this.client.request<UserProfile>(`/api/v1/users/${userId}/roles`, {
+      method: 'PUT',
+      body: { roles },
+    });
   }
 }
 
