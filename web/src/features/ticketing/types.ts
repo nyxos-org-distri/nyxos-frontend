@@ -9,6 +9,11 @@ export interface TicketType {
   remaining?: number;
 }
 
+export interface BuyerMetadata {
+  buyerName?: string;
+  buyerPhone?: string;
+}
+
 export interface TicketItem {
   ticketId: string;
   orderId?: string;
@@ -17,6 +22,9 @@ export interface TicketItem {
   status: string;
   qrPayload?: string;
   issuedAt?: string;
+  buyerName?: string;
+  buyerEmail?: string;
+  buyerPhone?: string;
 }
 
 export interface OrderResponse {

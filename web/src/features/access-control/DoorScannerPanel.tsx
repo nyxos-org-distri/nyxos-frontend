@@ -35,7 +35,7 @@ export function DoorScannerPanel({
   return (
     <Card style={{ marginTop: 20 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-        <h2 style={{ margin: 0 }}>Door QR Access Control (Kafka Replica)</h2>
+        <h2 style={{ margin: 0 }}>Door QR Access Control</h2>
         {lastDecision && (
           <Badge tone={lastDecision.decision === 'GRANTED' ? 'st-issued' : 'st-cancelled'}>
             {lastDecision.decision}
@@ -43,7 +43,7 @@ export function DoorScannerPanel({
         )}
       </div>
       <p className="muted" style={{ marginBottom: 14 }}>
-        Validates entry against access-control-service local replica (first scan GRANTED, duplicate scan DENIED).
+        Scan or enter a ticket ID to validate entry and verify the ticket holder.
       </p>
 
       <form onSubmit={handleSubmit}>
@@ -52,7 +52,7 @@ export function DoorScannerPanel({
             label="Ticket ID"
             value={ticketId}
             onChange={(e) => setTicketId(e.target.value)}
-            placeholder="Paste Ticket ID or buy a ticket above"
+            placeholder="Scan or paste ticket ID"
           />
           <FormField
             label="Gate ID"
@@ -63,7 +63,7 @@ export function DoorScannerPanel({
         </div>
         <div style={{ marginTop: 12 }}>
           <Button type="submit" disabled={busy || !ticketId.trim()}>
-            {busy ? 'Validating...' : 'Validate Entry at Door'}
+            {busy ? 'Validating...' : 'Validate Entry'}
           </Button>
         </div>
       </form>
@@ -72,8 +72,25 @@ export function DoorScannerPanel({
         <div style={{ marginTop: 14 }}>
           <Alert
             type={lastDecision.decision === 'GRANTED' ? 'ok' : 'err'}
-            message={`[${lastDecision.decision}] ${lastDecision.reason} — Gate: ${lastDecision.gateId} | Ticket: ${lastDecision.ticketId}`}
+            message={`[${lastDecision.decision}] ${lastDecision.reason} - Gate: ${lastDecision.gateId}`}
           />
+          {(lastDecision.buyerName || lastDecision.ticketType) && (
+            <div
+              style={{
+                marginTop: 10,
+                padding: 12,
+                borderRadius: 10,
+                border: '1px solid rgba(255,255,255,0.14)',
+              }}
+            >
+              <strong>Holder: {lastDecision.buyerName || lastDecision.buyerEmail || 'Guest'}</strong>
+              <div className="muted">
+                Category: {lastDecision.ticketType || 'GENERAL'}
+                {lastDecision.buyerEmail ? ` | ${lastDecision.buyerEmail}` : ''}
+                {lastDecision.buyerPhone ? ` | ${lastDecision.buyerPhone}` : ''}
+              </div>
+            </div>
+          )}
         </div>
       )}
     </Card>

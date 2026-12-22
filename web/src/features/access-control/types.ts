@@ -12,4 +12,8 @@ export interface ScanDecision {
   decision: 'GRANTED' | 'DENIED';
   reason: string;
   scannedAt: string;
+  ticketType?: string;
+  buyerName?: string;
+  buyerEmail?: string;
+  buyerPhone?: string;
 }

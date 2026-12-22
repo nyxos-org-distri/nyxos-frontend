@@ -1,10 +1,15 @@
 import { apiClient, type HttpClient } from '../../core/http/httpClient';
-import type { OrderResponse, TicketItem, TicketType } from './types';
+import type { BuyerMetadata, OrderResponse, TicketItem, TicketType } from './types';
 
 export interface TicketingGateway {
   listTicketTypes(eventSlug: string): Promise<TicketType[]>;
   listMyTickets(): Promise<TicketItem[]>;
-  purchaseTicket(ticketTypeId: string, quantity: number, idempotencyKey?: string): Promise<OrderResponse>;
+  purchaseTicket(
+    ticketTypeId: string,
+    quantity: number,
+    idempotencyKey?: string,
+    buyer?: BuyerMetadata
+  ): Promise<OrderResponse>;
   cancelTicket(ticketId: string): Promise<void>;
 }
 
@@ -33,12 +38,17 @@ export class HttpTicketingGateway implements TicketingGateway {
   purchaseTicket(
     ticketTypeId: string,
     quantity: number,
-    idempotencyKey = `web-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+    idempotencyKey = `web-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    buyer?: BuyerMetadata
   ): Promise<OrderResponse> {
+    const body: Record<string, unknown> = { ticketTypeId, quantity };
+    if (buyer?.buyerName) body.buyerName = buyer.buyerName;
+    if (buyer?.buyerPhone) body.buyerPhone = buyer.buyerPhone;
+
     return this.client.request<OrderResponse>('/api/v1/orders', {
       method: 'POST',
       headers: { 'Idempotency-Key': idempotencyKey },
-      body: { ticketTypeId, quantity },
+      body,
     });
   }
 
