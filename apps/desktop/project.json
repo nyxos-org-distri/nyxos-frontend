@@ -1,0 +1,21 @@
+{
+  "name": "desktop",
+  "root": "apps/desktop",
+  "projectType": "application",
+  "targets": {
+    "build": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "npm run build",
+        "cwd": "apps/desktop"
+      }
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "npm run test",
+        "cwd": "apps/desktop"
+      }
+    }
+  }
+}
