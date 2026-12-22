@@ -84,15 +84,17 @@ jobs:
           aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
           aws-region: us-east-1
 
-      - name: Build and archive web artifact
+      - name: Build and archive web and desktop artifacts
         env:
           TAG: ${{ needs.semver-release.outputs.tag }}
         run: |
           npm install --no-audit --no-fund
           npx nx run web:build
+          npx nx run desktop:build
           tar -czf "nyxos-web-${TAG}.tar.gz" -C web/dist .
+          tar -czf "nyxos-desktop-${TAG}.tar.gz" -C apps/desktop dist electron package.json
 
-      - name: Upload versioned artifact to Amazon S3
+      - name: Upload versioned artifacts to Amazon S3
         env:
           TAG: ${{ needs.semver-release.outputs.tag }}
           ARTIFACTS_BUCKET: ${{ vars.ARTIFACTS_S3_BUCKET }}
@@ -102,3 +104,4 @@ jobs:
             exit 1
           fi
           aws s3 cp "nyxos-web-${TAG}.tar.gz" "s3://${ARTIFACTS_BUCKET}/frontend/web/${TAG}/nyxos-web-${TAG}.tar.gz"
+          aws s3 cp "nyxos-desktop-${TAG}.tar.gz" "s3://${ARTIFACTS_BUCKET}/frontend/desktop/${TAG}/nyxos-desktop-${TAG}.tar.gz"
